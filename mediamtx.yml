@@ -1,0 +1,12 @@
+api: yes
+apiAddress: :9997
+
+hls: yes
+hlsVariant: lowLatency    # LL-HLS，延遲更低
+
+webrtc: yes               # 啟用 WHEP/WHIP
+
+paths:
+  # 允許動態新增/命名的 paths（用 API 建）
+  all_others:
+    sourceOnDemand: yes   # 有人連線才拉 RTSP，減輕攝影機負載
