@@ -1,6 +1,14 @@
 api: yes
 apiAddress: :9997
 
+authMethod: internal
+authInternalUsers:
+  - user: apiuser
+    pass: apipass
+    ips: []            # 空陣列代表任何 IP 都可（正式建議填白名單）
+    permissions:
+      - action: api
+      
 hls: yes
 hlsVariant: lowLatency    # LL-HLS，延遲更低
 
