@@ -3,11 +3,20 @@ apiAddress: :9997
 
 authMethod: internal
 authInternalUsers:
+  # 給後端打 Control API 用（需要帳密）
   - user: apiuser
     pass: apipass
-    ips: []            # 空陣列代表任何 IP 都可（正式建議填白名單）
+    ips: []
     permissions:
       - action: api
+
+  # 允許任何人播放（HLS / WebRTC / 也含回放）
+  - user: any            # 'any' 代表匿名使用者也算
+    ips: []              # 正式環境可填白名單網段
+    permissions:
+      - action: playback # 播放協定用的權限（HLS / WebRTC）
+      # 如果你也要允許從 RTSP/RTMP 讀流，再加：
+      # - action: read
       
 hls: yes
 hlsVariant: lowLatency    # LL-HLS，延遲更低
