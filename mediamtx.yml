@@ -64,8 +64,8 @@ pathDefaults:
   sourceOnDemandCloseAfter: 10s  # 無讀者後幾秒收流（可自行調整）
   rtspTransport: tcp             # 讀 RTSP 來源時強制 TCP（穿牆較穩）
   recordFormat: fmp4
-  recordPartDuration: 1s        # 小片段 1 秒
-  recordSegmentDuration: 10s    # 每個檔案大約 10 秒
+  recordPartDuration: 2s        # 小片段 2 秒
+  recordSegmentDuration: 20s    # 每個檔案大約 20 秒
   recordDeleteAfter: 168h       # 保存 7 天後自動刪（可選，0s 關閉）
   # 依照 路徑/日期/時/分/秒 分層，掃描更快、ls 也清爽
   recordPath: /recordings/%path/%Y-%m-%d/%H/%M/%S-%f
