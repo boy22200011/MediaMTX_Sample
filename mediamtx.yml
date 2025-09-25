@@ -47,7 +47,10 @@ authInternalUsers:
       - action: playback
   - user: any                  # ← 代表匿名
     pass:
-    ips: ["192.168.11.0/24"]   # 只允許你的區網匿名讀
+    ips:
+      - "192.168.11.0/24"  # 只允許你的區網匿名讀
+      - "127.0.0.1/32"   # ← 放行 localhost
+      - "::1/128"       # ← 放行 IPv6 localhost（可選）
     permissions:
       - action: read
       - action: playback
