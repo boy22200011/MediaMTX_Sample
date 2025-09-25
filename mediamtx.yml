@@ -22,6 +22,11 @@ webrtcIPs:
 webrtcICEServers:
   - stun:stun.l.google.com:19302
 
+# 回放服務（可選，若要用內建播放器）
+playback: yes
+playbackAddress: :9996
+
+
 # API（預設只允許 localhost，要開放給你局域網）
 api: yes
 apiAddress: :9997
@@ -35,11 +40,13 @@ authInternalUsers:
     permissions:
       - action: api
       - action: read
+      - action: playback
   - user: any                  # ← 代表匿名
     pass:
     ips: ["192.168.11.0/24"]   # 只允許你的區網匿名讀
     permissions:
       - action: read
+      - action: playback
 
 metrics: yes
 metricsAddress: :9998
