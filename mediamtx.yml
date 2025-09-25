@@ -28,6 +28,7 @@ webrtcICEServers2:
 # 回放服務（可選，若要用內建播放器）
 playback: yes
 playbackAddress: :9996
+playbackAllowOrigin: "*"   # 前端跨網域用
 
 
 # API（預設只允許 localhost，要開放給你局域網）
