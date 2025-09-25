@@ -1,71 +1,115 @@
-# MediaMTX 前端播放器（Vue 版）
+# MediaMTX 播放器（Vue 版 + docker-compose 一鍵啟動）
 
-這個專案提供一個基於 Vue 3 的純前端播放器頁面，用來操作 MediaMTX：
-- 多攝影機清單維護（本地儲存）
-- 直播（HLS）播放與 WebRTC 連結顯示
+此專案以「啟動 MediaMTX 服務」為主，並提供一個「僅供測試用」的前端播放器介面；播放器不會將 RTSP 串流註冊到 MediaMTX，它只用來驗證既有路徑的直播/回放是否可用。
+
+此專案提供 MediaMTX 的前端測試介面與 docker-compose 一鍵啟動：
+- 直播（HLS）播放、WebRTC 連結顯示
 - 回放區段查詢、回放播放、片段下載（Blob 下載）
-- 截圖與縮圖牆、操作日誌
+- 多攝影機清單（localStorage 保存）、JSON 匯出/匯入
+- 截圖、縮圖牆、操作日誌（時間戳/自動滾動/去重）
 
-主要頁面：`player-vue.html`
+靜態網頁服務會隨 docker-compose 一起啟動，透過 `http://<HOST>:8099` 存取 `player-vue.html`。
 
-## 功能總覽
-- 攝影機清單：新增/編輯/刪除、JSON 匯出/匯入（localStorage 保存）
-- 播放直播：使用 Hls.js（或 Safari 原生 HLS）
-- WebRTC：顯示可點擊連結在新分頁開啟
-- 回放：
-  - 查詢區段：`/list?path=...&start=...&end=...`
-  - 播放/下載片段：`/get?path=...&start=...&duration=...`
-  - 時區切換：「使用 UTC」勾選時送出 `Z`（UTC+0），否則送本地偏移（如 `+08:00`）
-  - 下載採用 Fetch Blob，避免瀏覽器直接開啟影片頁面
-- 截圖：從 `<video>` 擷取畫面為 PNG，並顯示縮圖
-- 日誌：顯示操作紀錄（時間戳、去重、滾動到底）
+## 一鍵啟動
+1) 調整 `mediamtx.yml`（必要時）
 
-## 快速開始
-1. 準備 MediaMTX（已開啟以下服務）
-   - HLS：預設 `http(s)://<HOST>:8888/<livePath>/index.m3u8`
-   - WebRTC：預設 `http(s)://<HOST>:8889/<livePath>`
-   - Playback：`http(s)://<HOST>:9996`
-2. 直接以瀏覽器開啟 `player-vue.html`
-3. 在左側新增一台攝影機，填入：協定、主機、HLS/WebRTC/Playback 埠、直播路徑、回放路徑
-4. 直播：按「播放直播」
-5. 回放：
-   - 設定開始/結束時間或開始時間與下載秒數
-   - 根據 MediaMTX 實際需求切換「使用 UTC」
-   - 「列出區間」查詢；「播放回放」在頁面播放；「下載片段」以 Blob 方式直接下載
+2) 啟動服務
+```bash
+docker compose up -d
+```
 
-## 參數與時區
-- 預設使用 UTC（Z）送出回放時間，以符合 MediaMTX 在 Linux（UTC+0）環境常見配置。
-- 若你的 MediaMTX 文件建議使用本地帶偏移（如 `+08:00`），關閉「使用 UTC」即可。
-- RFC3339 範例：
-  - UTC：`2025-09-25T07:50:00Z`
-  - 本地 +08：`2025-09-25T15:50:00+08:00`
+3) 開啟瀏覽器：`http://<HOST>:8099`
 
-## 下載行為
-- 下載改為以 Fetch 取得二進位 Blob，再以 Object URL 觸發瀏覽器下載。
-- 若遇到 CORS 阻擋，會自動退回以新分頁開啟 URL；若伺服器回應 `Content-Disposition: attachment`，瀏覽器也會直接觸發下載。
-- 若瀏覽器阻擋自動下載，請允許此網站自動下載或在網址列允許下載彈出視窗。
+4) 左側新增攝影機並設定：
+- 協定：`http` / `https`
+- 伺服器：MediaMTX 主機（IP/網域）
+- 埠：HLS 8888、WebRTC 8889、Playback 9996（可調整）
+- 路徑：直播 `live path`，回放 `record path`（例如 `cam_live` / `cam_source`）
 
-## 設定說明
-- 攝影機欄位：
-  - 協定：`http` / `https`
-  - 伺服器：IP 或網域
-  - HLS/WebRTC/Playback 埠：預設分別 8888/8889/9996，可依實際調整
-  - 直播路徑（live path）：例如 `cam_live`
-  - 回放路徑（record path）：例如 `cam_source`
+## 回放 API 與時區
+- 查詢區段：`/list?path=<path>&start=<RFC3339>&end=<RFC3339>`
+- 取片播放/下載：`/get?path=<path>&start=<RFC3339>&duration=<seconds>`
 
-## 檔案結構
-- `player-vue.html`：主頁面（Vue 3 + Hls.js，無打包，CDN 直載）
-- `player.html`：原始純 JS 版本（供參考）
-- `mediamtx.yml`、`docker-compose.yml`：與 MediaMTX 環境相關（如需要）
+時間格式（RFC3339）：
+- 預設使用 UTC（Z），例如 `2025-09-25T07:50:00Z`（適合 MediaMTX 在 Linux/UTC+0）
+- 亦可切換本地偏移（如 `+08:00`），例如 `2025-09-25T15:50:00+08:00`
+- 頁面有「使用 UTC」勾選可切換；請依你的 MediaMTX 時區規格選擇
 
-## 相容性
-- 建議使用現代瀏覽器（Chrome/Edge/Safari/Firefox 最新版）
-- HLS：Safari 原生支援；其他瀏覽器透過 Hls.js
+## 透過 Control API 新增路徑（錄影與 Web 直播）
+以下示範使用 9997 Control API 動態新增兩條路徑：
+- `cam_source`：來源為攝影機 RTSP，啟用 record，持續錄影（供回放用）
+- `cam_live`：來源轉接自 `cam_source`，啟用 `sourceOnDemand`（供 Web 端 HLS/WebRTC 播放）
+
+請依你的環境替換 `host`、`source`、認證資訊。
+
+新增錄影用路徑（cam_source）：
+```bash
+curl --location 'http://<HOST>:9997/v3/config/paths/add/cam_source' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Basic <BASE64(admin:password)>' \
+  --data-raw '{
+    "source": "rtsp://<USER>:<PASS>@<CAM_IP>:554/rtsp/streaming?channel=01&subtype=1",
+    "rtspTransport": "tcp",
+    "record": true,
+    "sourceOnDemand": false
+}'
+```
+
+新增 Web 播放用路徑（cam_live，從本機 8554 取 `cam_source`）：
+```bash
+curl --location 'http://<HOST>:9997/v3/config/paths/add/cam_live' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Basic <BASE64(admin:password)>' \
+  --data-raw '{
+    "source": "rtsp://127.0.0.1:8554/cam_source",
+    "rtspTransport": "tcp",
+    "sourceOnDemand": true
+}'
+```
+
+欄位說明：
+- `source`：路徑的上游來源。`cam_source` 指向攝影機；`cam_live` 指向本機 RTSP 的 `cam_source`。
+- `rtspTransport`：`tcp` 通常較穩定。
+- `record: true`：啟用錄影（對應 Playback 伺服器 9996）。
+- `sourceOnDemand`：只有在有人觀看時才向上游取流（適合 Web 端 live）。
+
+與前端欄位對應（`player-vue.html`）：
+- 直播路徑（live path）：`cam_live`
+- 回放路徑（record path）：`cam_source`
+
+注意事項：
+- `Authorization` 採 Basic Auth，內容為 `base64(username:password)`；請與你的 MediaMTX 設定一致。
+- 開放必要埠位：HLS 8888、WebRTC 8889/8189、Playback 9996、Control API 9997。
+- 若你以 `docker-compose` 啟動，埠位已在 compose 中對外映射。
+
+## 下載行為（避免直接在分頁開啟）
+- 使用 Fetch 取得 Blob，以 Object URL 觸發下載（副檔名 `.mp4`）
+- 若被 CORS 阻擋，會自動以新分頁開啟 URL
+- 若瀏覽器阻擋自動下載，請允許此網站自動下載或在網址列允許下載彈出視窗
+
+## 服務埠對照（docker-compose）
+- 8554：RTSP（TCP/UDP）
+- 1935：RTMP
+- 8888：HLS
+- 8889：WebRTC HTTP
+- 8189：WebRTC ICE（UDP）
+- 9996：Playback（回放）
+- 9997：Control API
+- 9998：Metrics
+- 8099：前端測試頁（Nginx 靜態站台）
+
+## 檔案
+- `player-vue.html`：Vue 3 + Hls.js，前端單頁
+- `docker-compose.yml`：包含 MediaMTX 與 Nginx（8099）的服務
+- `mediamtx.yml`：MediaMTX 伺服器設定
+- `player.html`：原始純 JS 版本（對照用）
+
+## 瀏覽器與相容性
+- 建議使用 Chrome/Edge/Safari/Firefox 最新版
+- HLS：Safari 原生支援，其餘瀏覽器透過 Hls.js 播放
+- 自動播放若被阻擋，請手動按播放或允許自動播放
 
 ## 常見問題
-- 播放無法自動開始：瀏覽器自動播放政策所致，請手動按播放或允許自動播放。
-- CORS 問題：請確認 Playback/HLS/WebRTC 服務已允許跨域或改為相同網域/反向代理。
-- 回放時差 8 小時：切換「使用 UTC」或改用本地帶偏移，依後端規格為主。
+- 回放時間偏移：請切換「使用 UTC」或改用本地偏移，依後端規格
+- CORS：請確保 Playback/HLS/WebRTC 已允許跨域或走同網域反向代理
 
-## 授權
-此專案為內部用途樣板，未特別指定授權。如需外部開源，請補上授權條款。
