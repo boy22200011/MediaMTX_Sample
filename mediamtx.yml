@@ -9,18 +9,21 @@ rtmpAddress: :1935
 hls: yes
 hlsAddress: :8888
 
+# WebRTC
 webrtc: yes
 webrtcAddress: :8889
 webrtcLocalUDPAddress: :8189
 
-# ★ 告訴 MediaMTX 對外可用的 IP（你的主機 LAN IP）
-webrtcIPs:
-  - 192.168.11.52        # ← 換成你的伺服器實際 IP
-# 若未來要對外網，也可同時填公網 IP / 網域
+# 讓瀏覽器拿到正確可達的位址（你的主機 LAN IP）
+webrtcIPsFromInterfaces: yes
+webrtcIPsFromInterfacesList: []       # 若要限制某張網卡，填像 ["eth0"] 或 ["enp3s0"]
+webrtcAdditionalHosts:
+  - 192.168.11.52                     # ← 改成你的伺服器 LAN IP
 
-# ★（可選）加 STUN，有時有 VPN/多網卡時更穩
-webrtcICEServers:
-  - stun:stun.l.google.com:19302
+# （可選）STUN，有 NAT/多網卡時更穩
+webrtcICEServers2:
+  - url: stun:stun.l.google.com:19302
+
 
 # 回放服務（可選，若要用內建播放器）
 playback: yes
