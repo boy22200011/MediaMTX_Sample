@@ -58,8 +58,12 @@ authInternalUsers:
 metrics: yes
 metricsAddress: :9998
 
-# 路徑預設：一律「按需拉流」
+# mediamtx.yml（節錄）
 pathDefaults:
   sourceOnDemand: yes            # 有讀者才向來源拉流
   sourceOnDemandCloseAfter: 10s  # 無讀者後幾秒收流（可自行調整）
   rtspTransport: tcp             # 讀 RTSP 來源時強制 TCP（穿牆較穩）
+  recordFormat: fmp4
+  recordPartDuration: 1s        # 小片段 1 秒
+  recordSegmentDuration: 10s    # 每個檔案大約 10 秒
+  recordDeleteAfter: 168h       # 保存 7 天後自動刪（可選，0s 關閉）

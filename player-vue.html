@@ -102,9 +102,10 @@
       <div class="card">
         <div><strong>回放 / 下載（Playback 伺服器）</strong></div>
         <div class="row" style="margin-top:8px">
-          <div class="col"><label>開始時間（本地）</label><input type="datetime-local" v-model="start" /></div>
-          <div class="col"><label>結束時間（本地）</label><input type="datetime-local" v-model="end" /></div>
+          <div class="col"><label>開始時間</label><input type="datetime-local" v-model="start" /></div>
+          <div class="col"><label>結束時間</label><input type="datetime-local" v-model="end" /></div>
           <div class="col"><label>下載時長（秒）</label><input type="number" v-model.number="duration" placeholder="例如 30" /></div>
+          <div class="col"><label>時間制</label><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" v-model="useUtc" />使用 UTC</label></div>
         </div>
         <div class="row" style="margin-top:10px">
           <button @click="listSegments">📜 列出區間</button>
@@ -230,13 +231,16 @@
 
       const start = ref('');
       const end = ref('');
+      const useUtc = ref(false);
       const duration = ref(null);
 
-      async function listSegments(){ if(!start.value||!end.value){ log('請選擇開始/結束時間'); return; } const sRFC=toRFC3339Local(new Date(start.value)); const eRFC=toRFC3339Local(new Date(end.value)); const url = urls.value.list(sRFC, eRFC); log('查詢錄影區間：', url); try{ const r=await fetch(url,{method:'GET',mode:'cors'}); if(!r.ok) throw new Error(r.status+" "+r.statusText); const txt=await r.text(); segments.value = txt || '(無資料)'; segmentsShown.value = true; }catch(err){ log('列出區間失敗：', String(err)); window.open(url,'_blank'); } }
+      function toRFC3339UTC(dt){ const two=n=> String(n).padStart(2,'0'); return `${dt.getUTCFullYear()}-${two(dt.getUTCMonth()+1)}-${two(dt.getUTCDate())}T${two(dt.getUTCHours())}:${two(dt.getUTCMinutes())}:${two(dt.getUTCSeconds())}Z`; }
+      function toRFC3339(dt){ return useUtc.value ? toRFC3339UTC(dt) : toRFC3339Local(dt); }
+      async function listSegments(){ if(!start.value||!end.value){ log('請選擇開始/結束時間'); return; } const sRFC=toRFC3339(new Date(start.value)); const eRFC=toRFC3339(new Date(end.value)); const url = urls.value.list(sRFC, eRFC); log('查詢錄影區間：', url); try{ const r=await fetch(url,{method:'GET',mode:'cors'}); if(!r.ok) throw new Error(r.status+" "+r.statusText); const txt=await r.text(); segments.value = txt || '(無資料)'; segmentsShown.value = true; }catch(err){ log('列出區間失敗：', String(err)); window.open(url,'_blank'); } }
 
-      async function playBack(){ const v=videoEl.value; if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const sRFC=toRFC3339Local(new Date(start.value)); const url=urls.value.get(sRFC, Number(duration.value)); stopLive(); v.src=url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url); }
+      async function playBack(){ const v=videoEl.value; if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const sRFC=toRFC3339(new Date(start.value)); const url=urls.value.get(sRFC, Number(duration.value)); stopLive(); v.src=url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url); }
 
-      async function downloadClip(){ if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const t=new Date(start.value); const sRFC=toRFC3339Local(t); const url=urls.value.get(sRFC, Number(duration.value)); const two=n=> String(n).padStart(2,'0'); const name=`
+      async function downloadClip(){ if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const t=new Date(start.value); const sRFC=toRFC3339(t); const url=urls.value.get(sRFC, Number(duration.value)); const two=n=> String(n).padStart(2,'0'); const name=`
 clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}_${duration.value}s.mp4`; log('下載片段：', url); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
 
       // Modal
@@ -259,7 +263,7 @@ clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHour
 
       onMounted(()=>{ load(); selectCam(0); initDefaultTime(); });
 
-      return { cams, current, form, urls, logs, thumbs, segments, segmentsShown, videoEl, start, end, duration, 
+      return { cams, current, form, urls, logs, thumbs, segments, segmentsShown, videoEl, start, end, useUtc, duration, 
         selectCam, copyPath, playLive, stopLive, snapshot, listSegments, playBack, downloadClip,
         showModal, editingIndex, modalForm, openModal, closeModal, onAddCam, onEditCam, onDelCam, saveCam, onExport, onImport };
     }
