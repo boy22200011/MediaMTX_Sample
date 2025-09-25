@@ -1,28 +1,48 @@
+# 主要服務位址（保持預設即可）
+rtspAddress: :8554
+rtmpAddress: :1935
+httpAddress: :8888
+
+# 啟用控制 API（預設只綁 127.0.0.1，需要對外就改 :9997）
 api: yes
 apiAddress: :9997
 
-authMethod: internal
-authInternalUsers:
-  # 給後端打 Control API 用（需要帳密）
-  - user: apiuser
-    pass: apipass
-    ips: []
-    permissions:
-      - action: api
+# （可選）Prometheus metrics
+metrics: yes
+metricsAddress: :9998
 
-  # 允許任何人播放（HLS / WebRTC / 也含回放）
-  - user: any            # 'any' 代表匿名使用者也算
-    ips: []              # 正式環境可填白名單網段
-    permissions:
-      - action: playback # 播放協定用的權限（HLS / WebRTC）
-      # 如果你也要允許從 RTSP/RTMP 讀流，再加：
-      # - action: read
-      
-hls: yes
-hlsVariant: lowLatency    # LL-HLS，延遲更低
+# WebRTC 設定：預設使用單一 UDP 連接埠 8189（記得在 compose 開 8189/udp）
+webrtc: yes
+webrtcLocalUDPAddress: :8189
 
-webrtc: yes               # 啟用 WHEP/WHIP
-
+# 路徑範例
 paths:
-  # 允許動態新增/命名的 paths（用 API 建）
-  all_others: {}
+  # 1) 直接代理外部 RTSP（有客戶端連線才拉流）
+  cam_proxy:
+    source: rtsp://admin:admin123@192.168.11.160:554/rtsp/streaming?channel=01&subtype=1
+    sourceOnDemand: yes
+
+  # 2) 用 FFmpeg 將檔案轉封裝成持續 RTSP 推流（容器啟動即推）
+  file_loop:
+    runOnInit: >
+      ffmpeg -stream_loop -1 -re -i /media/demo.mp4
+      -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 50
+      -c:a aac -f rtsp rtsp://127.0.0.1:$RTSP_PORT/file_loop
+    runOnInitRestart: yes
+
+  # 3) 有人連 cam_transcoded 才觸發 FFmpeg，
+  #    從 cam_proxy 讀入 → 壓碼率 → 推回 cam_transcoded（避免自我循環）
+  cam_transcoded:
+    runOnDemand: >
+      ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:$RTSP_PORT/cam_proxy
+      -an -c:v libx264 -preset veryfast -tune zerolatency
+      -b:v 1500k -maxrate 1500k -bufsize 3000k -g 50
+      -f rtsp rtsp://127.0.0.1:$RTSP_PORT/cam_transcoded
+    runOnDemandRestart: yes
+
+  # 4) 直接錄影範例（任何 publisher 推到此路徑就錄）
+  to_record:
+    record: yes
+    recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S
+    recordFormat: fmp4
+
