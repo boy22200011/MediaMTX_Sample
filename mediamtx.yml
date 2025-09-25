@@ -27,7 +27,8 @@ paths:
   # 1) 直接代理外部 RTSP（有客戶端連線才拉流）
   cam_proxy:
     source: rtsp://admin:admin123@192.168.11.160:554/rtsp/streaming?channel=01&subtype=1
-    sourceOnDemand: yes
+    sourceProtocol: tcp
+    # sourceOnDemand: yes
 
   # 2) 用 FFmpeg 將檔案轉封裝成持續 RTSP 推流（容器啟動即推）
   # file_loop:
