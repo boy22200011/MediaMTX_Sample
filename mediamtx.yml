@@ -29,12 +29,12 @@ paths:
     sourceOnDemand: yes
 
   # 2) 用 FFmpeg 將檔案轉封裝成持續 RTSP 推流（容器啟動即推）
-  file_loop:
-    runOnInit: >
-      ffmpeg -stream_loop -1 -re -i /media/demo.mp4
-      -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 50
-      -c:a aac -f rtsp rtsp://127.0.0.1:$RTSP_PORT/file_loop
-    runOnInitRestart: yes
+  # file_loop:
+  #   runOnInit: >
+  #     ffmpeg -stream_loop -1 -re -i /media/demo.mp4
+  #     -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 50
+  #     -c:a aac -f rtsp rtsp://127.0.0.1:$RTSP_PORT/file_loop
+  #   runOnInitRestart: yes
 
   # 3) 有人連 cam_transcoded 才觸發 FFmpeg，
   #    從 cam_proxy 讀入 → 壓碼率 → 推回 cam_transcoded（避免自我循環）
