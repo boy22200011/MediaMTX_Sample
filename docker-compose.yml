@@ -5,15 +5,25 @@ services:
     container_name: mediamtx
     restart: unless-stopped
     ports:
-      - "8554:8554/tcp"   # RTSP
+      - "8554:8554/tcp" # RTSP
       - "8554:8554/udp"
-      - "1935:1935"      # RTMP
-      - "8888:8888"      # HLS
-      - "8889:8889"      # WebRTC HTTP
-      - "8189:8189/udp"  # WebRTC ICE
-      - "9996:9996"      # Playback (選用)
-      - "9997:9997"      # Control API
-      - "9998:9998"      # Metrics (選用)
+      - "1935:1935" # RTMP
+      - "8888:8888" # HLS
+      - "8889:8889" # WebRTC HTTP
+      - "8189:8189/udp" # WebRTC ICE
+      - "9996:9996" # Playback (選用)
+      - "9997:9997" # Control API
+      - "9998:9998" # Metrics (選用)
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
       - ./recordings:/recordings
+
+  web:
+    image: nginx:alpine
+    container_name: mediamtx-web
+    restart: unless-stopped
+    ports:
+      - "8099:80"
+    volumes:
+      # 將 player-vue.html 掛載為網站首頁
+      - ./player-vue.html:/usr/share/nginx/html/index.html:ro

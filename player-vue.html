@@ -110,9 +110,9 @@
         <div class="row" style="margin-top:10px">
           <button @click="listSegments">📜 列出區間</button>
           <button @click="playBack">▶ 播放回放</button>
-          <button class="warn" @click="downloadClip">⬇ 下載 fMP4 片段</button>
+          <button class="warn" @click="downloadClip">⬇ 下載片段</button>
         </div>
-        <div class="hint">播放會將 <code>video</code> 指向 <code>/get?format=fmp4</code>；下載則直接觸發檔案下載。若被 CORS 擋，本頁會自動改用新分頁。</div>
+        <div class="hint">播放會將 <code>video</code> 指向 <code>/get</code>；下載則直接觸發檔案下載。若被 CORS 擋，本頁會自動改用新分頁。若瀏覽器阻擋自動下載，請允許此網站自動下載或於網址列允許下載彈出視窗。</div>
         <div class="log" v-show="segmentsShown">{{ segments }}</div>
       </div>
 
@@ -177,7 +177,7 @@
           hls: `${c.scheme}://${c.host}:${c.hlsPort}/${encodeURIComponent(c.pathLive)}/index.m3u8`,
           webrtc: `${c.scheme}://${c.host}:${c.webrtcPort}/${encodeURIComponent(c.pathLive)}`,
           list: (s,e)=> `${c.scheme}://${c.host}:${c.pbPort}/list?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&end=${encodeURIComponent(e)}`,
-          get: (s,d)=> `${c.scheme}://${c.host}:${c.pbPort}/get?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&duration=${encodeURIComponent(d)}&format=fmp4`
+          get: (s,d)=> `${c.scheme}://${c.host}:${c.pbPort}/get?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&duration=${encodeURIComponent(d)}`
         };
       });
 
@@ -247,8 +247,26 @@
 
       async function playBack(){ const v=videoEl.value; if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const sRFC=toRFC3339(new Date(start.value)); const url=urls.value.get(sRFC, Number(duration.value)); stopLive(true); v.src=url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url); }
 
-      async function downloadClip(){ if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const t=new Date(start.value); const sRFC=toRFC3339(t); const url=urls.value.get(sRFC, Number(duration.value)); const two=n=> String(n).padStart(2,'0'); const name=`
-clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}_${duration.value}s.mp4`; log('下載片段：', url); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+      async function downloadClip(){
+        if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; }
+        const t=new Date(start.value);
+        const sRFC=toRFC3339(t);
+        const url=urls.value.get(sRFC, Number(duration.value));
+        const two=n=> String(n).padStart(2,'0');
+        const name=`clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}_${duration.value}s.mp4`;
+        log('下載片段（以 Blob 下載）：', url);
+        try{
+          const resp = await fetch(url, { method:'GET', mode:'cors' });
+          if(!resp.ok) throw new Error(resp.status+" "+resp.statusText);
+          const blob = await resp.blob();
+          const href = URL.createObjectURL(blob);
+          const a=document.createElement('a'); a.href=href; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(()=> URL.revokeObjectURL(href), 2000);
+        }catch(err){
+          log('以 Blob 下載失敗，改用新分頁開啟：', String(err));
+          window.open(url, '_blank');
+        }
+      }
 
       // Modal
       const showModal = ref(false);
