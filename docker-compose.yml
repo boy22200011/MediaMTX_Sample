@@ -1,23 +1,18 @@
-version: "3.8"
-
+# docker-compose.yml
 services:
   mediamtx:
     image: bluenviron/mediamtx:latest-ffmpeg
     container_name: mediamtx
     restart: unless-stopped
-    # 如果你在 Linux，建議 host network 以降低延遲；若用 host network，就不需要 ports 區塊
-    # network_mode: host
-    network_mode: host
-    # ports:
-    #   - "8554:8554/tcp"   # RTSP
-    #   - "8554:8554/udp"   # RTSP/UDP（可選）
-    #   - "1935:1935/tcp"   # RTMP
-    #   - "8888:8888/tcp"   # HTTP (HLS / Web UI / WebRTC HTTP 訊號等)
-    #   - "8189:8189/udp"   # WebRTC 內部 UDP (ICE，預設 8189)
-    #   - "9997:9997/tcp"   # Control API
-    #   - "9998:9998/tcp"   # Prometheus metrics（可選）
-
+    ports:
+      - "8554:8554/tcp"   # RTSP
+      - "8554:8554/udp"
+      - "1935:1935"      # RTMP
+      - "8888:8888"      # HLS
+      - "8889:8889"      # WebRTC HTTP
+      - "8189:8189/udp"  # WebRTC ICE
+      - "9997:9997"      # Control API
+      - "9998:9998"      # Metrics (選用)
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
       - ./recordings:/recordings
-      - ./media:/media

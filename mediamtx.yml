@@ -1,56 +1,33 @@
-# 主要服務位址
+# mediamtx.yml（重點：不含任何 paths 條目）
+# 基本服務
 rtsp: yes
 rtspAddress: :8554
-
 rtmp: yes
 rtmpAddress: :1935
-
-# HLS（給網頁 <video> + hls.js）
 hls: yes
 hlsAddress: :8888
-
-# 控制 API / Metrics
-api: yes
-apiAddress: :9997
-
-metrics: yes
-metricsAddress: :9998
-
-# WebRTC（瀏覽器超低延遲）
 webrtc: yes
 webrtcAddress: :8889
 webrtcLocalUDPAddress: :8189
 
+# API（預設只允許 localhost，要開放給你局域網）
+api: yes
+apiAddress: :9997
+apiAllowOrigin: "*"  # 若要在瀏覽器 AJAX 打 API 會需要 CORS
+# 驗證：給 API 一組帳密（更安全）；若想暫時全開，可把 user: any + action: api 放寬
+authMethod: internal
+authInternalUsers:
+  - user: admin
+    pass: "admin123"   # 請改成強密碼
+    ips: []            # 空陣列=任何 IP 皆可
+    permissions:
+      - action: api
 
-# 路徑範例
-paths:
-  # 1) 直接代理外部 RTSP（有客戶端連線才拉流）
-  cam_proxy:
-    source: rtsp://admin:admin123@192.168.11.160:554/rtsp/streaming?channel=01&subtype=1
-    sourceProtocol: tcp
-    # sourceOnDemand: yes
+metrics: yes
+metricsAddress: :9998
 
-  # 2) 用 FFmpeg 將檔案轉封裝成持續 RTSP 推流（容器啟動即推）
-  # file_loop:
-  #   runOnInit: >
-  #     ffmpeg -stream_loop -1 -re -i /media/demo.mp4
-  #     -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 50
-  #     -c:a aac -f rtsp rtsp://127.0.0.1:$RTSP_PORT/file_loop
-  #   runOnInitRestart: yes
-
-  # 3) 有人連 cam_transcoded 才觸發 FFmpeg，
-  #    從 cam_proxy 讀入 → 壓碼率 → 推回 cam_transcoded（避免自我循環）
-  cam_transcoded:
-    runOnDemand: >
-      ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:$RTSP_PORT/cam_proxy
-      -an -c:v libx264 -preset veryfast -tune zerolatency
-      -b:v 1500k -maxrate 1500k -bufsize 3000k -g 50
-      -f rtsp rtsp://127.0.0.1:$RTSP_PORT/cam_transcoded
-    runOnDemandRestart: yes
-
-  # 4) 直接錄影範例（任何 publisher 推到此路徑就錄）
-  to_record:
-    record: yes
-    recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S
-    recordFormat: fmp4
-
+# 路徑預設：一律「按需拉流」
+pathDefaults:
+  sourceOnDemand: yes            # 有讀者才向來源拉流
+  sourceOnDemandCloseAfter: 10s  # 無讀者後幾秒收流（可自行調整）
+  rtspTransport: tcp             # 讀 RTSP 來源時強制 TCP（穿牆較穩）
