@@ -1,19 +1,25 @@
-# 主要服務位址（保持預設即可）
+# 主要服務位址
+rtsp: yes
 rtspAddress: :8554
-rtmpAddress: :1935
-httpAddress: :8888
 
-# 啟用控制 API（預設只綁 127.0.0.1，需要對外就改 :9997）
+rtmp: yes
+rtmpAddress: :1935
+
+# HLS（給網頁 <video> + hls.js）
+hls: yes
+hlsAddress: :8888
+
+# 控制 API / Metrics
 api: yes
 apiAddress: :9997
-
-# （可選）Prometheus metrics
 metrics: yes
 metricsAddress: :9998
 
-# WebRTC 設定：預設使用單一 UDP 連接埠 8189（記得在 compose 開 8189/udp）
+# WebRTC（瀏覽器超低延遲）
 webrtc: yes
+webrtcAddress: :8889
 webrtcLocalUDPAddress: :8189
+
 
 # 路徑範例
 paths:
