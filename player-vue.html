@@ -110,15 +110,15 @@
         <div class="row" style="margin-top:10px">
           <button @click="listSegments">📜 列出區間</button>
           <button @click="playBack">▶ 播放回放</button>
-          <button class="warn" @click="downloadClip">⬇ 下載 MP4 片段</button>
+          <button class="warn" @click="downloadClip">⬇ 下載 fMP4 片段</button>
         </div>
-        <div class="hint">播放會將 <code>video</code> 指向 <code>/get?format=mp4</code>；下載則直接觸發檔案下載。若被 CORS 擋，本頁會自動改用新分頁。</div>
+        <div class="hint">播放會將 <code>video</code> 指向 <code>/get?format=fmp4</code>；下載則直接觸發檔案下載。若被 CORS 擋，本頁會自動改用新分頁。</div>
         <div class="log" v-show="segmentsShown">{{ segments }}</div>
       </div>
 
       <div class="card">
         <div><strong>日誌</strong></div>
-        <div class="log">{{ logs.join('') }}</div>
+        <div class="log" ref="logBox">{{ logs.join('') }}</div>
         <div class="thumb">
           <img v-for="(t,i) in thumbs" :key="i" :src="t" />
         </div>
@@ -159,6 +159,7 @@
     setup(){
       const STORE = 'mtxCamsV1';
       const logs = ref([]);
+      const logBox = ref(null);
       const thumbs = ref([]);
       const segments = ref('');
       const segmentsShown = ref(false);
@@ -176,14 +177,20 @@
           hls: `${c.scheme}://${c.host}:${c.hlsPort}/${encodeURIComponent(c.pathLive)}/index.m3u8`,
           webrtc: `${c.scheme}://${c.host}:${c.webrtcPort}/${encodeURIComponent(c.pathLive)}`,
           list: (s,e)=> `${c.scheme}://${c.host}:${c.pbPort}/list?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&end=${encodeURIComponent(e)}`,
-          get: (s,d)=> `${c.scheme}://${c.host}:${c.pbPort}/get?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&duration=${encodeURIComponent(d)}&format=mp4`
+          get: (s,d)=> `${c.scheme}://${c.host}:${c.pbPort}/get?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&duration=${encodeURIComponent(d)}&format=fmp4`
         };
       });
 
+      let lastLog = '';
       function log(){
-        logs.value.push(Array.from(arguments).join(' ') + '');
-        const box = document.querySelector('.log');
-        if(box) box.scrollTop = box.scrollHeight;
+        const msg = Array.from(arguments).join(' ');
+        if (msg === lastLog) return;
+        lastLog = msg;
+        const ts = new Date().toISOString().replace('T',' ').replace('Z','');
+        logs.value.push(`[${ts}] ${msg}\n`);
+        if (logBox.value) {
+          logBox.value.scrollTop = logBox.value.scrollHeight;
+        }
       }
 
       function save(){ localStorage.setItem(STORE, JSON.stringify(cams.value)); }
@@ -214,7 +221,7 @@
 
       async function playLive(){
         updateCurrent();
-        stopLive();
+        stopLive(true);
         const v = videoEl.value; const src = urls.value.hls; log('準備播放 HLS：', src);
         if (v.canPlayType('application/vnd.apple.mpegURL')){ v.src = src; try{ await v.play(); }catch{ log('自動播放被瀏覽器阻擋，請手動點擊播放。'); } return; }
         if (Hls.isSupported()){
@@ -225,7 +232,7 @@
         } else { log('此瀏覽器不支援 HLS，請改用 Safari 或外掛。'); }
       }
 
-      function stopLive(){ const v = videoEl.value; if(!v) return; if(hls){ try{hls.destroy();}catch{} hls=null; } v.pause(); v.removeAttribute('src'); v.load(); log('已停止影片'); }
+      function stopLive(silent=false){ const v = videoEl.value; if(!v) return; if(hls){ try{hls.destroy();}catch{} hls=null; } v.pause(); v.removeAttribute('src'); v.load(); if(!silent) log('已停止影片'); }
 
       async function snapshot(){ const v=videoEl.value; if(!v.videoWidth){ log('還沒有可用畫面可截圖'); return; } const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0,c.width,c.height); c.toBlob(b=>{ if(!b){ log('截圖失敗'); return; } const t=new Date(); const two=n=> String(n).padStart(2,'0'); const name=`snapshot_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}.png`; const url=URL.createObjectURL(b); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); thumbs.value.unshift(url); log('已下載截圖：', name); }, 'image/png'); }
 
@@ -238,7 +245,7 @@
       function toRFC3339(dt){ return useUtc.value ? toRFC3339UTC(dt) : toRFC3339Local(dt); }
       async function listSegments(){ if(!start.value||!end.value){ log('請選擇開始/結束時間'); return; } const sRFC=toRFC3339(new Date(start.value)); const eRFC=toRFC3339(new Date(end.value)); const url = urls.value.list(sRFC, eRFC); log('查詢錄影區間：', url); try{ const r=await fetch(url,{method:'GET',mode:'cors'}); if(!r.ok) throw new Error(r.status+" "+r.statusText); const txt=await r.text(); segments.value = txt || '(無資料)'; segmentsShown.value = true; }catch(err){ log('列出區間失敗：', String(err)); window.open(url,'_blank'); } }
 
-      async function playBack(){ const v=videoEl.value; if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const sRFC=toRFC3339(new Date(start.value)); const url=urls.value.get(sRFC, Number(duration.value)); stopLive(); v.src=url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url); }
+      async function playBack(){ const v=videoEl.value; if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const sRFC=toRFC3339(new Date(start.value)); const url=urls.value.get(sRFC, Number(duration.value)); stopLive(true); v.src=url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url); }
 
       async function downloadClip(){ if(!start.value||!duration.value){ log('請填開始時間與下載時長（秒）'); return; } const t=new Date(start.value); const sRFC=toRFC3339(t); const url=urls.value.get(sRFC, Number(duration.value)); const two=n=> String(n).padStart(2,'0'); const name=`
 clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}_${duration.value}s.mp4`; log('下載片段：', url); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -263,7 +270,7 @@ clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHour
 
       onMounted(()=>{ load(); selectCam(0); initDefaultTime(); });
 
-      return { cams, current, form, urls, logs, thumbs, segments, segmentsShown, videoEl, start, end, useUtc, duration, 
+      return { cams, current, form, urls, logs, logBox, thumbs, segments, segmentsShown, videoEl, start, end, useUtc, duration, 
         selectCam, copyPath, playLive, stopLive, snapshot, listSegments, playBack, downloadClip,
         showModal, editingIndex, modalForm, openModal, closeModal, onAddCam, onEditCam, onDelCam, saveCam, onExport, onImport };
     }
