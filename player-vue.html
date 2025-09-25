@@ -231,7 +231,7 @@
 
       const start = ref('');
       const end = ref('');
-      const useUtc = ref(false);
+      const useUtc = ref(true);
       const duration = ref(null);
 
       function toRFC3339UTC(dt){ const two=n=> String(n).padStart(2,'0'); return `${dt.getUTCFullYear()}-${two(dt.getUTCMonth()+1)}-${two(dt.getUTCDate())}T${two(dt.getUTCHours())}:${two(dt.getUTCMinutes())}:${two(dt.getUTCSeconds())}Z`; }
