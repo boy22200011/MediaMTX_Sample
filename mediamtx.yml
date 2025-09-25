@@ -12,7 +12,8 @@ hlsAddress: :8888
 # 控制 API / Metrics
 api: yes
 apiAddress: :9997
-apiAuthentication: no
+apiUsername: admin
+apiPassword: admin
 metrics: yes
 metricsAddress: :9998
 
