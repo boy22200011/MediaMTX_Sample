@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MediaMTX 多台攝影機｜直播 / 回放 / 截圖 / 下載</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    :root { --bg:#0b1320; --fg:#e9eef7; --muted:#93a1b1; --accent:#7c9cff; --card:#0f1a33; --line:#233153; --danger:#ff6b6b; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--fg);} 
+    .app{display:grid;grid-template-columns:280px 1fr;gap:16px;max-width:1320px;margin:20px auto;padding:0 16px}
+    .sidebar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:80vh}
+    .main{display:flex;flex-direction:column;gap:12px}
+    h1{font-size:18px;margin:0 0 8px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+    .col{display:flex;flex-direction:column}
+    label{font-size:12px;color:var(--muted);margin-bottom:4px}
+    input,select{background:#111a2e;border:1px solid #24314d;color:var(--fg);padding:10px 12px;border-radius:10px;min-width:140px}
+    button{background:var(--accent);color:#0b0f1a;border:0;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer}
+    button.ghost{background:#162035;color:#e9eef7;border:1px solid #2a3652}
+    button.warn{background:#ff9f66;color:#1a120b}
+    button.danger{background:var(--danger);color:#1a0b0b}
+    video{width:100%;max-height:68vh;background:#000;border-radius:14px;display:block}
+    .hint{font-size:12px;color:var(--muted);margin-top:6px}
+    .log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#0e172a;border:1px solid #24314d;border-radius:10px;padding:8px 10px;white-space:pre-wrap;max-height:200px;overflow:auto}
+    .list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+    .item{display:flex;justify-content:space-between;align-items:center;background:#0e172a;border:1px solid #24314d;border-radius:10px;padding:8px 10px;cursor:pointer}
+    .item.active{outline:2px solid var(--accent)}
+    .item .name{font-weight:700}
+    .item .sub{font-size:12px;color:var(--muted)}
+    .split{height:1px;background:var(--line);margin:10px 0}
+    .thumb{margin-top:8px;display:flex;gap:10px;flex-wrap:wrap}
+    .thumb img{max-width:240px;border:1px solid var(--line);border-radius:10px}
+    .util{display:flex;gap:8px;flex-wrap:wrap}
+    .hidden{display:none}
+    @media (max-width: 1024px){ .app{grid-template-columns:1fr} .sidebar{min-height:auto} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar: Cameras -->
+    <div class="sidebar">
+      <h1>攝影機清單</h1>
+      <div class="util">
+        <button id="addCam" class="ghost">＋ 新增</button>
+        <button id="editCam" class="ghost">✎ 編輯</button>
+        <button id="delCam" class="danger">🗑 刪除</button>
+      </div>
+      <div class="util" style="margin-top:6px">
+        <button id="exportCams" class="ghost">↧ 匯出</button>
+        <label class="ghost" style="padding:10px 14px;border-radius:10px;border:1px dashed #2a3652;cursor:pointer">↥ 匯入 JSON
+          <input id="importFile" type="file" accept="application/json" class="hidden" />
+        </label>
+      </div>
+      <div class="list" id="camList"></div>
+      <div class="hint">提示：每台可設定直播路徑（給 HLS/WebRTC）與回放路徑（錄影用）。</div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+      <div class="card">
+        <div class="row">
+          <div class="col"><label>協定</label>
+            <select id="scheme"><option value="http" selected>http</option><option value="https">https</option></select>
+          </div>
+          <div class="col"><label>伺服器</label>
+            <input id="host" placeholder="例如 192.168.11.52" />
+          </div>
+          <div class="col"><label>直播路徑（live path）</label>
+            <input id="pathLive" placeholder="例如 cam_live 或 cam_web" />
+          </div>
+          <div class="col"><label>回放路徑（record path）</label>
+            <input id="pathPb" placeholder="例如 cam_source（正在錄影的那條）" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="col"><label>HLS 埠</label><input id="hlsPort" value="8888" /></div>
+          <div class="col"><label>WebRTC 埠</label><input id="webrtcPort" value="8889" /></div>
+          <div class="col"><label>Playback 埠</label><input id="playbackPort" value="9996" /></div>
+          <div class="col" style="align-self:flex-end"><button id="copyPath" class="ghost">↔ 回放=直播</button></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="playLive">▶ 播放直播</button>
+          <button id="stopLive" class="ghost">■ 停止</button>
+          <button id="shot" class="ghost">📷 截圖</button>
+          <a id="webrtcLink" class="ghost" target="_blank" rel="noreferrer">在新分頁開 WebRTC</a>
+        </div>
+        <div class="hint">HLS：第一次播放可能 1–3 秒才有片段。若你用的是反向代理/不同網域，請確認 CORS 與 9996/8888/8889 皆可通。</div>
+      </div>
+
+      <video id="video" controls autoplay muted playsinline crossorigin="anonymous"></video>
+
+      <div class="card">
+        <div><strong>回放 / 下載（Playback 伺服器）</strong></div>
+        <div class="row" style="margin-top:8px">
+          <div class="col"><label>開始時間（本地）</label><input type="datetime-local" id="start" /></div>
+          <div class="col"><label>結束時間（本地）</label><input type="datetime-local" id="end" /></div>
+          <div class="col"><label>下載時長（秒）</label><input type="number" id="duration" placeholder="例如 30" /></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="list">📜 列出區間</button>
+          <button id="playBack">▶ 播放回放</button>
+          <button id="download" class="warn">⬇ 下載 MP4 片段</button>
+        </div>
+        <div class="hint">播放會將 <code>video</code> 指向 <code>/get?format=mp4</code>；下載則直接觸發檔案下載。若被 CORS 擋，本頁會自動改用新分頁。</div>
+        <div id="segments" class="log" style="display:none"></div>
+      </div>
+
+      <div class="card">
+        <div><strong>日誌</strong></div>
+        <div class="log" id="log"></div>
+        <div class="thumb" id="thumb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit modal -->
+  <div id="modal" class="hidden" style="position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center">
+    <div class="card" style="position:relative;width:min(720px,92vw);max-height:90vh;overflow:auto">
+      <button id="xClose" title="關閉" style="position:absolute;top:8px;right:8px;background:#18223a;border:1px solid #2a3652;color:#e9eef7;padding:6px 10px;border-radius:8px;cursor:pointer">✕</button>
+      <h1 id="modalTitle">新增攝影機</h1>
+      <div class="split"></div>
+      <div class="row">
+        <div class="col" style="min-width:220px"><label>名稱</label><input id="f_name" placeholder="例如 倉庫-大門"/></div>
+        <div class="col"><label>協定</label><select id="f_scheme"><option>http</option><option>https</option></select></div>
+        <div class="col"><label>伺服器</label><input id="f_host" placeholder="例如 192.168.11.52"/></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><label>HLS 埠</label><input id="f_hlsPort" value="8888"/></div>
+        <div class="col"><label>WebRTC 埠</label><input id="f_webrtcPort" value="8889"/></div>
+        <div class="col"><label>Playback 埠</label><input id="f_pbPort" value="9996"/></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="col" style="min-width:260px"><label>直播路徑（live path）</label><input id="f_live" placeholder="例如 cam_live"/></div>
+        <div class="col" style="min-width:260px"><label>回放路徑（record path）</label><input id="f_pb" placeholder="例如 cam_source"/></div>
+      </div>
+      <div class="split"></div>
+      <div class="util">
+        <button id="saveCam">💾 儲存</button>
+        <button id="cancelCam" class="ghost">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><label>HLS 埠</label><input id="f_hlsPort" value="8888"/></div>
+        <div class="col"><label>WebRTC 埠</label><input id="f_webrtcPort" value="8889"/></div>
+        <div class="col"><label>Playback 埠</label><input id="f_pbPort" value="9996"/></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="col" style="min-width:260px"><label>直播路徑（live path）</label><input id="f_live" placeholder="例如 cam_live"/></div>
+        <div class="col" style="min-width:260px"><label>回放路徑（record path）</label><input id="f_pb" placeholder="例如 cam_source"/></div>
+      </div>
+      <div class="split"></div>
+      <div class="util">
+        <button id="saveCam">💾 儲存</button>
+        <button id="cancelCam" class="ghost">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Utilities =====
+    const $ = id => document.getElementById(id);
+    const log = (...a)=>{const el=$("log"); el.textContent += a.join(" ")+""; el.scrollTop=el.scrollHeight; };
+    const two = n=> String(n).padStart(2,'0');
+    const STORE='mtxCamsV1';
+
+    let cams = [];
+    let current = -1; // index in cams
+    let hls; // player instance
+
+    function defaultCam(){
+      return { name:'預設相機', scheme:'http', host: location.hostname || '192.168.11.52',
+        hlsPort:'8888', webrtcPort:'8889', pbPort:'9996', pathLive:'cam_live', pathPb:'cam_source' };
+    }
+
+    function load(){
+      try{ const raw=localStorage.getItem(STORE); if(raw){ cams=JSON.parse(raw); } }catch{}
+      if(!Array.isArray(cams) || cams.length===0){ cams=[defaultCam()]; }
+      if(current<0) current=0;
+    }
+
+    function save(){ localStorage.setItem(STORE, JSON.stringify(cams)); }
+
+    function renderList(){
+      const box=$("camList"); box.innerHTML='';
+      cams.forEach((c,i)=>{
+        const el=document.createElement('div'); el.className='item'+(i===current?' active':''); el.dataset.idx=i;
+        el.innerHTML=`<div><div class="name">${escapeHtml(c.name||'未命名')}</div><div class="sub">${c.scheme}://${escapeHtml(c.host||'')} • live:${escapeHtml(c.pathLive||'')} • pb:${escapeHtml(c.pathPb||'')}</div></div><div>▶</div>`;
+        el.onclick=()=>{ current=i; fillFromCurrent(); renderList(); };
+        box.appendChild(el);
+      });
+    }
+
+    function escapeHtml(s){return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",
+      ">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+
+    function fillFromCurrent(){
+      const c=cams[current]; if(!c) return;
+      $("scheme").value=c.scheme||'http';
+      $("host").value=c.host||'';
+      $("pathLive").value=c.pathLive||'';
+      $("pathPb").value=c.pathPb||c.pathLive||'';
+      $("hlsPort").value=c.hlsPort||'8888';
+      $("webrtcPort").value=c.webrtcPort||'8889';
+      $("playbackPort").value=c.pbPort||'9996';
+      updateLinks();
+    }
+
+    function pullUI(){
+      return {
+        scheme: $("scheme").value || 'http',
+        host: $("host").value.trim(),
+        pathLive: $("pathLive").value.trim(),
+        pathPb: $("pathPb").value.trim() || $("pathLive").value.trim(),
+        hlsPort: $("hlsPort").value || '8888',
+        webrtcPort: $("webrtcPort").value || '8889',
+        pbPort: $("playbackPort").value || '9996'
+      };
+    }
+
+    function updateCurrentFromUI(){ Object.assign(cams[current], pullUI()); save(); renderList(); }
+
+    function urls(){
+      const c=pullUI();
+      return {
+        hls: `${c.scheme}://${c.host}:${c.hlsPort}/${encodeURIComponent(c.pathLive)}/index.m3u8`,
+        webrtc: `${c.scheme}://${c.host}:${c.webrtcPort}/${encodeURIComponent(c.pathLive)}`,
+        list: (s,e)=> `${c.scheme}://${c.host}:${c.pbPort}/list?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&end=${encodeURIComponent(e)}`,
+        get: (s,d)=> `${c.scheme}://${c.host}:${c.pbPort}/get?path=${encodeURIComponent(c.pathPb)}&start=${encodeURIComponent(s)}&duration=${encodeURIComponent(d)}&format=mp4`
+      };
+    }
+
+    function updateLinks(){
+      const u = urls();
+      $("webrtcLink").href = u.webrtc; $("webrtcLink").textContent = u.webrtc;
+    }
+
+    function toLocalInput(dt){
+      const y=dt.getFullYear(), m=two(dt.getMonth()+1), d=two(dt.getDate()), hh=two(dt.getHours()), mm=two(dt.getMinutes());
+      return `${y}-${m}-${d}T${hh}:${mm}`;
+    }
+
+    function toRFC3339Local(dt){
+      const tz = -dt.getTimezoneOffset();
+      const sign = tz>=0? '+' : '-';
+      const hhOfs = two(Math.floor(Math.abs(tz)/60));
+      const mmOfs = two(Math.abs(tz)%60);
+      return `${dt.getFullYear()}-${two(dt.getMonth()+1)}-${two(dt.getDate())}T${two(dt.getHours())}:${two(dt.getMinutes())}:${two(dt.getSeconds())}${sign}${hhOfs}:${mmOfs}`;
+    }
+
+    // ===== Player =====
+    async function playLive(){
+      updateCurrentFromUI();
+      const u = urls();
+      const v = $("video");
+      stopLive(); updateLinks();
+      const src = u.hls; log('準備播放 HLS：', src);
+      if (v.canPlayType('application/vnd.apple.mpegURL')){ v.src = src; try{ await v.play(); }catch{ log('自動播放被瀏覽器阻擋，請手動點擊播放。'); } return; }
+      if (Hls.isSupported()){
+        hls = new Hls({ lowLatencyMode:true });
+        hls.on(Hls.Events.ERROR, (_,d)=> log('HLS 錯誤:', d?.type, d?.details||'', d?.reason||''));
+        hls.loadSource(src); hls.attachMedia(v);
+        try{ await v.play(); }catch{ log('自動播放被瀏覽器阻擋，請手動播放。'); }
+      } else { log('此瀏覽器不支援 HLS，請改用 Safari 或外掛。'); }
+    }
+
+    function stopLive(){ const v=$("video"); if(hls){ try{hls.destroy();}catch{} hls=null; } v.pause(); v.removeAttribute('src'); v.load(); log('已停止影片'); }
+
+    async function snapshot(){ const v=$("video"); if(!v.videoWidth){ log('還沒有可用畫面可截圖'); return; } const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0,c.width,c.height); c.toBlob(b=>{ if(!b){ log('截圖失敗'); return; } const t=new Date(); const name=`snapshot_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}.png`; const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click(); const img=document.createElement('img'); img.src=a.href; $("thumb").prepend(img); log('已下載截圖：', name); }, 'image/png'); }
+
+    async function listSegments(){
+      const sIn=$("start").value; const eIn=$("end").value; if(!sIn||!eIn){ log('請選擇開始/結束時間'); return; }
+      const sRFC = toRFC3339Local(new Date(sIn)); const eRFC = toRFC3339Local(new Date(eIn));
+      const url = urls().list(sRFC, eRFC); log('查詢錄影區間：', url);
+      try{ const r = await fetch(url, { method:'GET', mode:'cors' }); if(!r.ok) throw new Error(r.status+" "+r.statusText); const txt = await r.text(); const box=$("segments"); box.style.display='block'; box.textContent = txt || '(無資料)'; }
+      catch(err){ log('列出區間失敗：', String(err)); window.open(url, '_blank'); }
+    }
+
+    async function playBack(){
+      const v=$("video"); const sIn=$("start").value; const dur = parseInt($("duration").value||'0',10); if(!sIn||!dur){ log('請填開始時間與下載時長（秒）'); return; }
+      const sRFC = toRFC3339Local(new Date(sIn)); const url = urls().get(sRFC, dur); stopLive(); v.src = url; try{ await v.play(); }catch{ log('自動播放被阻擋，請手動播放。'); } log('播放回放：', url);
+    }
+
+    async function downloadClip(){
+      const sIn=$("start").value; const dur = parseInt($("duration").value||'0',10); if(!sIn||!dur){ log('請填開始時間與下載時長（秒）'); return; }
+      const t=new Date(sIn); const sRFC = toRFC3339Local(t); const url = urls().get(sRFC, dur); const name=`clip_${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}_${two(t.getHours())}${two(t.getMinutes())}${two(t.getSeconds())}_${dur}s.mp4`; log('下載片段：', url); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    // ===== Modal (Add/Edit) =====
+    let editingIndex = -1;
+
+    function openModal(cam){
+      $("modal").classList.remove('hidden');
+      $("modalTitle").textContent = editingIndex>=0 ? '編輯攝影機' : '新增攝影機';
+      $("f_name").value = cam?.name || '';
+      $("f_scheme").value = cam?.scheme || 'http';
+      $("f_host").value = cam?.host || '';
+      $("f_hlsPort").value = cam?.hlsPort || '8888';
+      $("f_webrtcPort").value = cam?.webrtcPort || '8889';
+      $("f_pbPort").value = cam?.pbPort || '9996';
+      $("f_live").value = cam?.pathLive || '';
+      $("f_pb").value = cam?.pathPb || cam?.pathLive || '';
+    }
+
+    function closeModal(){ $("modal").classList.add('hidden'); editingIndex=-1; }
+
+    function collectModal(){
+      return {
+        name: $("f_name").value.trim() || '未命名',
+        scheme: $("f_scheme").value || 'http',
+        host: $("f_host").value.trim(),
+        hlsPort: $("f_hlsPort").value || '8888',
+        webrtcPort: $("f_webrtcPort").value || '8889',
+        pbPort: $("f_pbPort").value || '9996',
+        pathLive: $("f_live").value.trim(),
+        pathPb: $("f_pb").value.trim() || $("f_live").value.trim()
+      };
+    }
+
+    function addCam(){ editingIndex=-1; openModal({ scheme:'http', hlsPort:'8888', webrtcPort:'8889', pbPort:'9996' }); }
+
+    function editCam(){ if(current<0){ log('尚未選擇攝影機'); return; } editingIndex=current; openModal(cams[current]); }
+
+    function delCam(){ if(current<0){ log('尚未選擇攝影機'); return; } if(!confirm(`確定刪除【${cams[current].name}】？`)) return; cams.splice(current,1); if(cams.length===0){ cams=[defaultCam()]; current=0; } else { current = Math.min(current, cams.length-1); } save(); renderList(); fillFromCurrent(); }
+
+    function saveCam(){ const data=collectModal(); if(editingIndex>=0){ cams[editingIndex]=data; current=editingIndex; } else { cams.push(data); current=cams.length-1; } save(); renderList(); fillFromCurrent(); closeModal(); }
+
+    // Export/Import
+    function exportCams(){ const blob=new Blob([JSON.stringify(cams,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='mediamtx_cams.json'; a.click(); }
+    function importCams(file){ const r=new FileReader(); r.onload=()=>{ try{ const arr=JSON.parse(r.result); if(!Array.isArray(arr)) throw new Error('格式錯誤'); cams=arr; current=0; save(); renderList(); fillFromCurrent(); }catch(e){ alert('匯入失敗：'+e.message); } }; r.readAsText(file); }
+
+    // ===== Events =====
+window.addEventListener('DOMContentLoaded', () => {
+  load();
+  renderList();
+  fillFromCurrent();
+
+  // default time range
+  const now = new Date();
+  const earlier = new Date(now.getTime() - 5 * 60 * 1000);
+  $("start").value = toLocalInput(earlier);
+  $("end").value   = toLocalInput(now);
+
+  // modal close interactions
+  $("cancelCam").addEventListener('click', closeModal);
+  $("xClose").addEventListener('click', closeModal);
+  $("modal").addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'modal') closeModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$("modal").classList.contains('hidden')) closeModal();
+  });
+});
+
+$("playLive").addEventListener('click', playLive);
+    $("stopLive").addEventListener('click', stopLive);
+    $("shot").addEventListener('click', snapshot);
+    $("list").addEventListener('click', listSegments);
+    $("playBack").addEventListener('click', playBack);
+    $("download").addEventListener('click', downloadClip);
+
+    $("host").addEventListener('change', updateCurrentFromUI);
+    $("pathLive").addEventListener('change', updateCurrentFromUI);
+    $("pathPb").addEventListener('change', updateCurrentFromUI);
+    $("hlsPort").addEventListener('change', updateCurrentFromUI);
+    $("webrtcPort").addEventListener('change', updateCurrentFromUI);
+    $("playbackPort").addEventListener('change', updateCurrentFromUI);
+    $("scheme").addEventListener('change', updateCurrentFromUI);
+
+    $("copyPath").addEventListener('click', ()=>{ $("pathPb").value = $("pathLive").value; updateCurrentFromUI(); });
+
+    $("addCam").addEventListener('click', addCam);
+    $("editCam").addEventListener('click', editCam);
+    $("delCam").addEventListener('click', delCam);
+    $("saveCam").addEventListener('click', saveCam);
+    
+
+    $("exportCams").addEventListener('click', exportCams);
+    $("importFile").addEventListener('change', (e)=>{ if(e.target.files?.length) importCams(e.target.files[0]); e.target.value=''; });
+  </script>
+</body>
+</html>
